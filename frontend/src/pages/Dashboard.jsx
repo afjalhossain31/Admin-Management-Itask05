@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import AppLogo from '../components/AppLogo';
@@ -9,6 +9,12 @@ function formatStatus(status) {
   return 'Unverified';
 }
 
+function getStatusBadgeClass(status) {
+  if (status === 'ACTIVE') return 'text-success fw-medium';
+  if (status === 'BLOCKED') return 'text-danger fw-medium';
+  return 'text-warning-emphasis fw-medium';
+}
+
 function formatDateTime(value) {
   if (!value) return 'Never';
   return new Date(value).toLocaleString();
@@ -17,15 +23,19 @@ function formatDateTime(value) {
 export default function Dashboard() {
   const navigate = useNavigate();
   const location = useLocation();
+  const selectAllRef = useRef(null);
 
   const [users, setUsers] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
   const [filterText, setFilterText] = useState('');
+  const [sortConfig, setSortConfig] = useState({ key: 'lastLoginAt', direction: 'desc' });
   const [statusMsg, setStatusMsg] = useState(location.state?.notice || '');
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const currentUser = JSON.parse(localStorage.getItem('user') || 'null');
+  const currentUser = JSON.parse(
+    localStorage.getItem('user') || sessionStorage.getItem('user') || 'null'
+  );
 
   const fetchUsers = async () => {
     try {
@@ -43,25 +53,70 @@ export default function Dashboard() {
     fetchUsers();
   }, []);
 
-  const filteredUsers = useMemo(() => {
+  const filteredAndSortedUsers = useMemo(() => {
     const q = filterText.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.status.toLowerCase().includes(q)
-    );
-  }, [users, filterText]);
+    const filtered = q
+      ? users.filter(
+          (u) =>
+            u.name.toLowerCase().includes(q) ||
+            u.email.toLowerCase().includes(q) ||
+            u.status.toLowerCase().includes(q)
+        )
+      : users;
+
+    return [...filtered].sort((a, b) => {
+      const { key, direction } = sortConfig;
+      let valA = a[key] ?? '';
+      let valB = b[key] ?? '';
+
+      if (key === 'lastLoginAt') {
+        valA = valA ? new Date(valA).getTime() : 0;
+        valB = valB ? new Date(valB).getTime() : 0;
+      } else {
+        valA = String(valA).toLowerCase();
+        valB = String(valB).toLowerCase();
+      }
+
+      if (valA < valB) return direction === 'asc' ? -1 : 1;
+      if (valA > valB) return direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [users, filterText, sortConfig]);
 
   const allSelected =
-    filteredUsers.length > 0 && filteredUsers.every((u) => selectedIds.includes(u.id));
+    filteredAndSortedUsers.length > 0 &&
+    filteredAndSortedUsers.every((u) => selectedIds.includes(u.id));
+
+  const someSelected =
+    filteredAndSortedUsers.some((u) => selectedIds.includes(u.id)) && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
+
+  const handleSort = (key) => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'asc' ? 'desc' : 'asc',
+    }));
+  };
+
+  const renderSortIcon = (key) => {
+    if (sortConfig.key !== key) return <i className="bi bi-arrow-down-up ms-1 text-muted small opacity-50" />;
+    return sortConfig.direction === 'asc' ? (
+      <i className="bi bi-arrow-up ms-1 text-primary small" />
+    ) : (
+      <i className="bi bi-arrow-down ms-1 text-primary small" />
+    );
+  };
 
   const toggleSelectAll = () => {
     if (allSelected) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(filteredUsers.map((u) => u.id));
+      setSelectedIds(filteredAndSortedUsers.map((u) => u.id));
     }
   };
 
@@ -74,6 +129,8 @@ export default function Dashboard() {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('user');
     navigate('/login');
   };
 
@@ -97,25 +154,48 @@ export default function Dashboard() {
   return (
     <div className="min-vh-100 bg-light">
       {/* Header Navbar */}
-      <nav className="navbar navbar-expand-lg navbar-white bg-white border-bottom px-3 px-md-4">
+      <nav className="navbar navbar-expand-lg navbar-light bg-white border-bottom px-3 px-md-4 py-2">
         <span className="navbar-brand py-1">
           <AppLogo height={24} />
         </span>
         <div className="ms-auto d-flex align-items-center gap-3">
           {currentUser && (
-            <span className="small text-muted d-none sm-inline">
+            <span className="small text-secondary d-none d-sm-inline">
               {currentUser.name} ({currentUser.email})
             </span>
           )}
           <button onClick={handleLogout} className="btn btn-outline-secondary btn-sm">
+            <i className="bi bi-box-arrow-right me-1" />
             Logout
           </button>
         </div>
       </nav>
 
       <div className="container-fluid py-4 px-3 px-md-4">
-        {statusMsg && <div className="alert alert-success py-2 small">{statusMsg}</div>}
-        {errorMsg && <div className="alert alert-danger py-2 small">{errorMsg}</div>}
+        {statusMsg && (
+          <div className="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+            <i className="bi bi-check-circle-fill me-2" />
+            {statusMsg}
+            <button
+              type="button"
+              className="btn-close py-2"
+              aria-label="Close"
+              onClick={() => setStatusMsg('')}
+            />
+          </div>
+        )}
+        {errorMsg && (
+          <div className="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+            <i className="bi bi-exclamation-triangle-fill me-2" />
+            {errorMsg}
+            <button
+              type="button"
+              className="btn-close py-2"
+              aria-label="Close"
+              onClick={() => setErrorMsg('')}
+            />
+          </div>
+        )}
 
         <div className="card border shadow-sm">
           {/* Toolbar */}
@@ -136,6 +216,7 @@ export default function Dashboard() {
                 className="btn btn-outline-primary btn-sm"
                 disabled={selectedIds.length === 0}
                 title="Unblock selected users"
+                aria-label="Unblock selected users"
                 onClick={() => runAction(() => api.patch('/users/unblock', { ids: selectedIds }))}
               >
                 <i className="bi bi-unlock-fill" />
@@ -146,6 +227,7 @@ export default function Dashboard() {
                 className="btn btn-outline-danger btn-sm"
                 disabled={selectedIds.length === 0}
                 title="Delete selected users"
+                aria-label="Delete selected users"
                 onClick={() => runAction(() => api.delete('/users', { data: { ids: selectedIds } }))}
               >
                 <i className="bi bi-trash-fill" />
@@ -155,6 +237,7 @@ export default function Dashboard() {
                 type="button"
                 className="btn btn-outline-danger btn-sm"
                 title="Delete all unverified users"
+                aria-label="Delete all unverified users"
                 onClick={() => runAction(() => api.delete('/users/unverified'))}
               >
                 <i className="bi bi-person-x-fill" />
@@ -165,7 +248,7 @@ export default function Dashboard() {
               <input
                 type="text"
                 className="form-control form-control-sm"
-                placeholder="Filter"
+                placeholder="Filter by name, email or status"
                 value={filterText}
                 onChange={(e) => setFilterText(e.target.value)}
               />
@@ -179,6 +262,7 @@ export default function Dashboard() {
                 <tr>
                   <th style={{ width: '44px' }} className="text-center">
                     <input
+                      ref={selectAllRef}
                       type="checkbox"
                       className="form-check-input"
                       aria-label="Select all users"
@@ -186,10 +270,18 @@ export default function Dashboard() {
                       onChange={toggleSelectAll}
                     />
                   </th>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Status</th>
-                  <th>Last seen</th>
+                  <th role="button" onClick={() => handleSort('name')} className="user-select-none">
+                    Name {renderSortIcon('name')}
+                  </th>
+                  <th role="button" onClick={() => handleSort('email')} className="user-select-none">
+                    Email {renderSortIcon('email')}
+                  </th>
+                  <th role="button" onClick={() => handleSort('status')} className="user-select-none">
+                    Status {renderSortIcon('status')}
+                  </th>
+                  <th role="button" onClick={() => handleSort('lastLoginAt')} className="user-select-none">
+                    Last seen {renderSortIcon('lastLoginAt')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -199,14 +291,14 @@ export default function Dashboard() {
                       Loading users...
                     </td>
                   </tr>
-                ) : filteredUsers.length === 0 ? (
+                ) : filteredAndSortedUsers.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-center py-4 text-muted">
                       No users found.
                     </td>
                   </tr>
                 ) : (
-                  filteredUsers.map((u) => {
+                  filteredAndSortedUsers.map((u) => {
                     const isBlocked = u.status === 'BLOCKED';
                     return (
                       <tr key={u.id} className={isBlocked ? 'text-muted' : ''}>
@@ -223,7 +315,9 @@ export default function Dashboard() {
                           {u.name}
                         </td>
                         <td>{u.email}</td>
-                        <td>{formatStatus(u.status)}</td>
+                        <td className={getStatusBadgeClass(u.status)}>
+                          {formatStatus(u.status)}
+                        </td>
                         <td title={formatDateTime(u.lastLoginAt)}>
                           {formatDateTime(u.lastLoginAt)}
                         </td>
