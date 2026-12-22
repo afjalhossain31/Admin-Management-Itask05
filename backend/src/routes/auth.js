@@ -34,6 +34,7 @@ router.post('/register', async (req, res) => {
     });
 
     // Send confirmation email asynchronously (do not block registration response)
+    
     sendConfirmationEmail(user.email, user.name, verificationToken).catch((err) => {
       console.error('Failed to send confirmation email:', err.message);
     });
@@ -46,7 +47,9 @@ router.post('/register', async (req, res) => {
       user: { id: user.id, name: user.name, email: user.email, status: user.status },
     });
   } catch (err) {
+
     // Catch PostgreSQL UNIQUE INDEX violation error (Prisma code P2002)
+
     if (err.code === 'P2002') {
       return res.status(409).json({
         message: 'A user with this email address already exists.',
@@ -57,7 +60,8 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// GET /api/auth/verify?token=...
+// GET /api/auth/verify?token
+
 router.get('/verify', async (req, res) => {
   try {
     const token = String(req.query.token || '');

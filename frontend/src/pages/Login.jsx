@@ -97,7 +97,7 @@ export default function Login() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     className="form-control form-control-lg fs-6 border-end-0 bg-light"
-                    placeholder="Password"
+                    placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required

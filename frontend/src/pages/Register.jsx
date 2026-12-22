@@ -57,7 +57,7 @@ export default function Register() {
                   <input
                     type="text"
                     className="form-control form-control-lg fs-6 border-end-0 bg-light"
-                    placeholder="Alex Clare"
+                    placeholder="Enter your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -91,11 +91,11 @@ export default function Register() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     className="form-control form-control-lg fs-6 border-end-0 bg-light"
-                    placeholder="Any non-empty password"
+                    placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                  />
+                  /> 
                   <button
                     type="button"
                     className="input-group-text bg-light border-start-0 text-secondary"
